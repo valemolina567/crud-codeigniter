@@ -7,9 +7,13 @@
         Te damos la bienvenida a <strong>JoJo Fandom Hub</strong>, la comunidad para los fans de
         JoJo's Bizarre Adventure.
     </p>
-    <p class="ayuda" style="font-size:15px; max-width:620px; margin:0 auto;">
-        Estamos preparando tu test de compatibilidad con personajes, las recomendaciones de anime y
-        la búsqueda de fans con tus mismos intereses. ¡Vuelve pronto!
+    <p class="ayuda" style="font-size:15px; max-width:620px; margin:0 auto 24px;">
+        Descubre con qué personaje eres más compatible, construye tu perfil de intereses y recibe
+        recomendaciones de anime según tus gustos.
+    </p>
+    <p class="acciones" style="justify-content:center;">
+        <a class="btn" href="<?= base_url('test') ?>">Hacer el test de compatibilidad</a>
+        <a class="btn gris" href="<?= base_url('perfil') ?>">Mi perfil</a>
     </p>
 </div>
 

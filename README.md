@@ -7,7 +7,8 @@ Plataforma web para seguidores de la franquicia *JoJo's Bizarre Adventure*. Este
 | Recurso | Enlace |
 |---|---|
 | Aplicación desplegada | https://crud-codeigniter-yixl.onrender.com |
-| Video | https://youtu.be/6L3kbUTxo0Y |
+| Video de la Tarea 8 (administración MVC) | PEGAR_ENLACE_DEL_VIDEO_AQUI |
+| Video del CRUD inicial (tarea anterior) | https://youtu.be/T1rAPfdlSPw |
 
 > El plan gratuito de Render "duerme" el servicio tras un rato sin visitas: la primera carga puede tardar casi un minuto.
 
@@ -20,7 +21,7 @@ El sistema se desarrolla con el patrón **MVC (Modelo-Vista-Controlador)** sobre
 - **Catálogo de anime y géneros**, administrado por los administradores.
 - **Core (Perfil de afinidad JoJo):** test de compatibilidad con personajes, perfil de intereses, recomendación de anime y de usuarios afines.
 
-**Estado actual:** el módulo de administración (Tarea 8) está completo. Reúne los datos que consumirá el Core. La parte del usuario final (test, perfil y recomendaciones) se construirá en las siguientes entregas; por ahora un usuario con rol `USER` ve una página de bienvenida.
+**Estado actual:** el módulo de administración (Tarea 8) está completo y el **avance del Core** ya funciona para el usuario final: test de compatibilidad, resultado, perfil de intereses, historial y recomendación de anime. Pendientes: edición manual del perfil (personajes, partes y géneros) y usuarios y grupos afines.
 
 ## 2. Tecnologías utilizadas
 
@@ -38,7 +39,7 @@ El sistema se desarrolla con el patrón **MVC (Modelo-Vista-Controlador)** sobre
 | Rol | Acceso |
 |---|---|
 | **ADMIN** | Panel de administración completo (`/admin`) |
-| **USER** | Página de bienvenida (`/bienvenida`). Si intenta entrar a `/admin` recibe un error 403 |
+| **USER** | Bienvenida, test de compatibilidad, perfil de intereses y anime recomendado. Si intenta entrar a `/admin` recibe un error 403 |
 | Visitante | Solo `/login`. Cualquier otra ruta lo redirige al login |
 
 ## 4. Módulo de administración
@@ -60,7 +61,35 @@ El sistema se desarrolla con el patrón **MVC (Modelo-Vista-Controlador)** sobre
 - **Géneros y anime** → recomendación de anime por coincidencia de géneros.
 - **Usuarios y roles** → autorización y, más adelante, usuarios afines.
 
-## 5. Seguridad y validaciones en back-end
+## 5. Avance del Core: Perfil de afinidad JoJo
+
+Funcionalidades disponibles para el usuario con sesión iniciada:
+
+| Pantalla | Ruta | Qué hace |
+|---|---|---|
+| Test | `/test` | Presentación, botón para comenzar o repetir e historial de intentos |
+| Preguntas | `/test/pregunta` | Una pregunta a la vez, con barra de progreso y botones Anterior / Siguiente |
+| Resultado | `/test/resultado/{id}` | Personaje principal con imagen, porcentaje, descripción y ranking |
+| Mi perfil | `/perfil` | Personajes y géneros afines (origen `test`) e historial de tests |
+| Anime | `/anime` | Anime recomendado, ordenado por porcentaje de coincidencia |
+
+El cálculo está en `app/Libraries/AffinityService.php` y sigue las fórmulas del documento de especificación:
+
+- **Compatibilidad con personajes:** `( Σ peso de la opción elegida ÷ Σ peso máximo de cada pregunta ) × 100`. El resultado principal es el primero del ranking y los tres primeros se guardan en el perfil con peso = compatibilidad ÷ 100.
+- **Géneros afines:** el mismo cálculo con los pesos por género; los de peso normalizado ≥ 0,5 pasan al perfil con origen `TEST`.
+- **Recomendación de anime:** `( Σ peso del usuario en los géneros del anime ÷ nº de géneros del anime ) × 100`. Solo se muestran los de coincidencia mayor a 0, ordenados por coincidencia y luego por calificación.
+
+Reglas de negocio aplicadas:
+
+- Solo los usuarios autenticados hacen el test, ven su perfil y las recomendaciones.
+- Un intento solo se guarda si **todas** las preguntas activas fueron respondidas; los incompletos no modifican el perfil.
+- Al repetir el test se crea un nuevo intento y el perfil se actualiza con el más reciente, sin borrar selecciones manuales.
+- Solo el dueño de un intento puede ver su resultado.
+- En el servidor se comprueba que cada opción enviada pertenezca a la pregunta actual.
+
+Datos de ejemplo (`php spark db:seed TestSeeder`): 34 personajes de las 8 partes (protagonistas, aliados y villanos), 10 preguntas con 4 opciones y sus pesos hacia personajes y géneros, y un catálogo de 15 anime (las calificaciones son aproximadas, solo de referencia).
+
+## 6. Seguridad y validaciones en back-end
 
 Todas las validaciones se ejecutan **en el servidor**, antes de guardar en la base de datos; el HTML y el JavaScript solo son una ayuda visual.
 
@@ -92,7 +121,7 @@ Todas las validaciones se ejecutan **en el servidor**, antes de guardar en la ba
 - Todas se eligen en desplegables o casillas de selección, y el servidor comprueba con `is_not_unique[tabla.id]` que el registro exista.
 - **Dropdown dependiente Parte → Personaje:** al asignar pesos se elige primero la parte y el segundo desplegable se llena por AJAX (`GET /admin/api/partes/{id}/personajes`, respuesta JSON). El servidor vuelve a comprobar que el personaje pertenezca a la parte elegida.
 
-## 6. Estructura del proyecto
+## 7. Estructura del proyecto
 
 ```text
 crud-codeigniter/
@@ -101,17 +130,21 @@ crud-codeigniter/
 │   ├── Controllers/
 │   │   ├── AuthController.php
 │   │   ├── BienvenidaController.php
+│   │   ├── TestController.php      test de compatibilidad
+│   │   ├── PerfilController.php    perfil y anime recomendado
 │   │   └── Admin/         Dashboard, Parte, Personaje, Genero, Anime,
 │   │                      Pregunta, Opcion, Peso y Usuario
 │   ├── Database/
 │   │   ├── Migrations/    tablas de usuarios y del Core
-│   │   └── Seeds/         CoreSeeder y AdminSeeder
+│   │   └── Seeds/         CoreSeeder, TestSeeder y AdminSeeder
 │   ├── Filters/           AuthFilter.php y AdminFilter.php
+│   ├── Libraries/         AffinityService.php (fórmulas del Core)
 │   ├── Language/es/       mensajes de validación en español
 │   ├── Models/            Usuario, Parte, Personaje, Genero, Anime, Pregunta, Opcion
 │   └── Views/
 │       ├── auth/login.php
 │       ├── bienvenida.php
+│       ├── test/ y perfil/   vistas del Core
 │       └── admin/         layout y vistas de cada módulo
 ├── docker/entrypoint.sh
 ├── public/
@@ -122,15 +155,15 @@ crud-codeigniter/
 └── composer.json
 ```
 
-## 7. Modelo de datos
+## 8. Modelo de datos
 
 Basado en el Diagrama Entidad-Relación aprobado. Tablas creadas por las migraciones:
 
-`usuarios` (con columna `rol`), `jojo_parts`, `characters`, `character_images`, `genres`, `animes`, `anime_genres`, `quiz_questions`, `quiz_options`, `option_character_weights` y `option_genre_weights`.
+`usuarios` (con columna `rol`), `jojo_parts`, `characters`, `character_images`, `genres`, `animes`, `anime_genres`, `quiz_questions`, `quiz_options`, `option_character_weights` y `option_genre_weights`; y, para el Core del usuario, `quiz_attempts`, `attempt_answers`, `attempt_results`, `user_characters` y `user_genres`.
 
 Nota: `animes.rating` se define como `DECIMAL(4,2)` (y no `(3,2)`) para poder guardar la calificación 10.00.
 
-## 8. Instalación en local
+## 9. Instalación en local
 
 ### Requisitos
 
@@ -168,8 +201,8 @@ php spark db:seed AdminSeeder
 #    Linux / macOS:
 #    ADMIN_PASSWORD=TuClave123 php spark db:seed AdminSeeder
 
-# 6. (Opcional) Datos de ejemplo: 8 partes, 7 géneros y 6 personajes
-php spark db:seed CoreSeeder
+# 6. Datos de ejemplo: partes, géneros, 34 personajes, 10 preguntas con pesos y anime
+php spark db:seed TestSeeder
 
 # 7. Iniciar el servidor
 php spark serve
@@ -179,7 +212,7 @@ La aplicación queda disponible en http://localhost:8080 (redirige a `/login`). 
 
 > No publiques contraseñas reales ni el archivo `.env` en el repositorio.
 
-## 9. Despliegue
+## 10. Despliegue
 
 La aplicación está desplegada en **Render** (contenedor Docker) con la base de datos en **Aiven for MySQL**. Cada `git push` a `main` redespliega automáticamente y el arranque ejecuta `php spark migrate`. Las variables de entorno necesarias y los pasos están en [DEPLOY.md](DEPLOY.md).
 
@@ -188,7 +221,7 @@ Consideraciones:
 - En Render el disco es efímero: las imágenes subidas se pierden en cada despliegue.
 - Los datos de producción (Aiven) y los locales (XAMPP) son bases distintas: lo que se carga en un entorno no aparece en el otro.
 
-## 10. Pruebas realizadas
+## 11. Pruebas realizadas
 
 - Inicio de sesión con credenciales correctas e incorrectas, y mensaje de error.
 - Redirección al login al intentar entrar a rutas protegidas sin sesión.
@@ -199,9 +232,12 @@ Consideraciones:
 - Rechazo de nombres de usuario duplicados.
 - Intento de activar una pregunta incompleta.
 - Intento de eliminar la propia cuenta o al único administrador.
+- Test completo: responder las 10 preguntas, retroceder, finalizar y ver el resultado con ranking.
+- Repetir el test y comprobar que el historial y el perfil se actualizan.
+- Recomendación de anime según los géneros del perfil.
 - Despliegue en Render y verificación de las migraciones en Aiven.
 
-## 11. Autoría
+## 12. Autoría
 
 Proyecto académico de **Ingeniería Web** — Universidad de las Américas.
 

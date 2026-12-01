@@ -4,7 +4,6 @@ namespace App\Controllers;
 
 /**
  * Página de inicio para usuarios con rol USER.
- * (Aquí irá más adelante el test de compatibilidad, las recomendaciones y los usuarios afines.)
  */
 class BienvenidaController extends BaseController
 {

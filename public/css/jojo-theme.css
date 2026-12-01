@@ -144,3 +144,35 @@ td.acciones > form { margin-right: 6px; }
 .contenedor .volver { font-weight: bold; text-decoration: none; }
 .contenedor .volver:hover { color: var(--oro); text-decoration: underline; }
 .imagen { width: 70px; height: 70px; object-fit: cover; border-radius: 50%; }
+
+/* ---------- Core: test, resultado, perfil y recomendaciones ---------- */
+.progreso-info { display: flex; justify-content: space-between; font-size: 13px; color: var(--texto-suave); margin-bottom: 6px; }
+.progreso { height: 10px; background: #e7dcc0; border-radius: 99px; overflow: hidden; }
+.progreso > div { height: 100%; background: linear-gradient(90deg, var(--morado-600), var(--oro)); border-radius: 99px; }
+
+.opcion { display: block; position: relative; margin: 10px 0; font-weight: normal; cursor: pointer; }
+.opcion input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.opcion span { display: block; padding: 14px 16px; background: #fffdf7; border: 1px solid #cdbf98; border-radius: 10px; color: var(--texto); font-size: 15px; }
+.opcion:hover span { border-color: var(--morado-600); }
+.opcion input:checked + span { background: var(--morado-200); border-color: var(--morado-600); box-shadow: 0 0 0 2px rgba(201, 162, 39, .45); }
+.opcion input:focus-visible + span { outline: 2px solid var(--morado-600); outline-offset: 2px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.resultado { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 10px; }
+.resultado-img { flex: 0 0 220px; }
+.resultado-img img, .sin-imagen { width: 220px; height: 280px; object-fit: cover; border-radius: 12px; border: 2px solid var(--oro); }
+.sin-imagen { display: flex; align-items: center; justify-content: center; background: var(--morado-200); color: var(--morado-700); font-family: var(--serif); font-size: 72px; }
+.resultado-info { flex: 1; min-width: 260px; }
+.porcentaje-grande { font-family: var(--serif); font-size: 54px; font-weight: bold; color: var(--morado-700); line-height: 1.1; margin: 4px 0 8px; }
+.ranking-fila { display: grid; grid-template-columns: 1fr 2fr 48px; gap: 12px; align-items: center; margin: 6px 0; font-size: 14px; }
+.ranking-fila strong { text-align: right; color: var(--morado-700); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.chip.grande { font-size: 14px; padding: 6px 14px; }
+.chip small { font-weight: normal; opacity: .75; }
+
+.anime-fila { display: flex; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--linea); }
+.anime-fila:last-child { border-bottom: 0; }
+.coincidencia { text-align: center; min-width: 90px; }
+.coincidencia strong { display: block; font-family: var(--serif); font-size: 28px; color: var(--morado-700); }
+.coincidencia span { font-size: 12px; color: var(--texto-suave); }

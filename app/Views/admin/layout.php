@@ -20,6 +20,9 @@
             <a href="<?= base_url('admin/usuarios') ?>">Usuarios</a>
         <?php else: ?>
             <a href="<?= base_url('bienvenida') ?>">Inicio</a>
+            <a href="<?= base_url('test') ?>">Test</a>
+            <a href="<?= base_url('perfil') ?>">Mi perfil</a>
+            <a href="<?= base_url('anime') ?>">Anime</a>
         <?php endif; ?>
         <span class="derecha">
             <?= esc(session()->get('usuario')) ?> ·

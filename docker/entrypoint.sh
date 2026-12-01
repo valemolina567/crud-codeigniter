@@ -30,6 +30,7 @@ fi
 # Datos de ejemplo solo si se pide con SEED=1
 if [ "${SEED}" = "1" ]; then
     php spark db:seed CoreSeeder || true
+    php spark db:seed TestSeeder || true
 fi
 
 chown -R www-data:www-data writable public/uploads

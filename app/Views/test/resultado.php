@@ -1,0 +1,55 @@
+<?= $this->extend('admin/layout') ?>
+<?= $this->section('contenido') ?>
+
+<div class="tarjeta">
+    <h1>Tu resultado</h1>
+    <p class="ayuda">Test realizado el <?= esc(date('d/m/Y H:i', strtotime($intento['taken_at']))) ?></p>
+
+    <?php if ($top): ?>
+        <div class="resultado">
+            <div class="resultado-img">
+                <?php if (! empty($top['imagen'])): ?>
+                    <img src="<?= base_url($top['imagen']) ?>" alt="<?= esc($top['name']) ?>">
+                <?php else: ?>
+                    <div class="sin-imagen"><?= esc(mb_substr($top['name'], 0, 1)) ?></div>
+                <?php endif; ?>
+            </div>
+            <div class="resultado-info">
+                <span class="ayuda">Mayor compatibilidad</span>
+                <h2 style="font-size:28px; margin:2px 0">
+                    <?= esc($top['name']) ?>
+                </h2>
+                <p class="ayuda" style="margin-top:0">
+                    Parte <?= (int) $top['parte_numero'] ?> · <?= esc($top['parte_titulo']) ?>
+                    <?php if (! empty($top['stand_name'])): ?> · Stand: <?= esc($top['stand_name']) ?><?php endif; ?>
+                    · <span class="chip"><?= esc($top['role']) ?></span>
+                </p>
+                <div class="porcentaje-grande"><?= esc(number_format((float) $top['compatibility'], 0)) ?>%</div>
+                <?php if (! empty($top['description'])): ?>
+                    <p><?= esc($top['description']) ?></p>
+                <?php endif; ?>
+
+                <?php if (! empty($ranking)): ?>
+                    <h3 style="margin:18px 0 8px; font-size:13px; letter-spacing:.5px; color:var(--morado-700)">RANKING DE COMPATIBILIDAD</h3>
+                    <?php foreach ($ranking as $r): ?>
+                        <div class="ranking-fila">
+                            <span><?= esc($r['name']) ?></span>
+                            <div class="progreso" style="height:8px"><div style="width: <?= (float) $r['compatibility'] ?>%"></div></div>
+                            <strong><?= esc(number_format((float) $r['compatibility'], 0)) ?>%</strong>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php else: ?>
+        <div class="err">No hay resultados para este intento (puede que los personajes hayan sido eliminados).</div>
+    <?php endif; ?>
+
+    <p class="acciones" style="margin-top:22px; flex-wrap:wrap;">
+        <a class="btn" href="<?= base_url('anime') ?>">Ver anime recomendados</a>
+        <a class="btn gris" href="<?= base_url('perfil') ?>">Mi perfil de intereses</a>
+        <a class="btn gris" href="<?= base_url('test') ?>">Repetir test</a>
+    </p>
+</div>
+
+<?= $this->endSection() ?>

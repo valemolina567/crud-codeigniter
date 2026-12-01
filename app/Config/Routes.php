@@ -16,6 +16,18 @@ $routes->get('/logout', 'AuthController::logout', ['filter' => 'auth']);
 // Vista de bienvenida para usuarios con rol USER (requiere sesión)
 $routes->get('/bienvenida', 'BienvenidaController::index', ['filter' => 'auth']);
 
+// CORE (usuario final): test de compatibilidad, perfil de intereses y recomendación de anime
+$routes->group('', ['filter' => ['auth', 'csrf']], static function ($routes) {
+    $routes->get('test', 'TestController::index');
+    $routes->post('test/iniciar', 'TestController::iniciar');
+    $routes->get('test/pregunta', 'TestController::pregunta');
+    $routes->post('test/responder', 'TestController::responder');
+    $routes->get('test/resultado/(:num)', 'TestController::resultado/$1');
+
+    $routes->get('perfil', 'PerfilController::index');
+    $routes->get('anime', 'PerfilController::anime');
+});
+
 /*
  * PANEL DE ADMINISTRACIÓN (Tarea 8)
  * Filtros: auth = sesión iniciada | admin = rol ADMIN | csrf = token en los formularios POST
