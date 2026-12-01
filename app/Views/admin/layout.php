@@ -23,6 +23,7 @@
             <a href="<?= base_url('test') ?>">Test</a>
             <a href="<?= base_url('perfil') ?>">Mi perfil</a>
             <a href="<?= base_url('anime') ?>">Anime</a>
+            <a href="<?= base_url('afines') ?>">Afines</a>
         <?php endif; ?>
         <span class="derecha">
             <?= esc(session()->get('usuario')) ?> ·

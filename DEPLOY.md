@@ -19,6 +19,7 @@
 | `DB_PASSWORD` | contraseña de Aiven |
 | `DB_SSL` | `1` |
 | `ADMIN_PASSWORD` | contraseña que tendrá el usuario `admin` |
+| `SEED_DEMO` | `1` para crear 6 usuarios de demostración (contraseña `Demo1234`) y ver los usuarios afines; quítala en un sistema real |
 | `SEED` | `1` para cargar los datos de ejemplo (partes, géneros, personajes, preguntas del test y anime). Es seguro dejarla: no duplica datos |
 
 4. **Create Web Service**. Cada `git push` a `main` redespliega y el arranque ejecuta `php spark migrate`.

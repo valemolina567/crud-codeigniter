@@ -176,3 +176,18 @@ td.acciones > form { margin-right: 6px; }
 .coincidencia { text-align: center; min-width: 90px; }
 .coincidencia strong { display: block; font-family: var(--serif); font-size: 28px; color: var(--morado-700); }
 .coincidencia span { font-size: 12px; color: var(--texto-suave); }
+
+/* ---------- Perfil editable, pestañas y afines ---------- */
+.chip-check { display: inline-block; position: relative; margin: 0; font-weight: normal; cursor: pointer; }
+.chip-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-check span { display: inline-block; padding: 6px 14px; border-radius: 99px; font-size: 14px; background: #fffdf7; color: var(--texto); border: 1px solid #cdbf98; }
+.chip-check:hover span { border-color: var(--morado-600); }
+.chip-check input:checked + span { background: var(--morado-700); color: var(--oro-claro); border-color: var(--oro); }
+.chip-check input:focus-visible + span { outline: 2px solid var(--morado-600); outline-offset: 2px; }
+
+.pestanas { display: flex; gap: 4px; border-bottom: 2px solid var(--linea); margin: 4px 0 14px; }
+.pestanas a { padding: 8px 16px; text-decoration: none; color: var(--texto-suave); font-weight: bold; font-size: 14px; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.pestanas a.activa { color: var(--morado-700); border-bottom-color: var(--oro); }
+
+.avatar { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          background: var(--morado-700); color: var(--oro-claro); font-family: var(--serif); font-size: 20px; font-weight: bold; border: 2px solid var(--oro); }

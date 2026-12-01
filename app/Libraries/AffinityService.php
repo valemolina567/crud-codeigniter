@@ -192,4 +192,232 @@ class AffinityService
 
         return $recomendaciones;
     }
+
+    // =====================================================================
+    //  PERFIL DE INTERESES (edición manual)
+    // =====================================================================
+
+    /**
+     * Guarda la selección manual del usuario (personajes, partes y géneros).
+     *  - Lo que el usuario desmarca se elimina.
+     *  - Lo que ya estaba (sea de origen TEST o MANUAL) se conserva tal cual.
+     *  - Lo que agrega nuevo se guarda con peso 1,0 y origen MANUAL (las partes solo existen o no).
+     */
+    public function guardarInteresesManuales(int $usuarioId, array $personajes, array $partes, array $generos): void
+    {
+        $db = db_connect();
+        $db->transStart();
+
+        $this->sincronizarPonderado($db, 'user_characters', 'character_id', $usuarioId, $personajes);
+        $this->sincronizarPonderado($db, 'user_genres', 'genre_id', $usuarioId, $generos);
+
+        // Partes: tabla sin peso ni origen
+        $actuales = array_map('intval', array_column(
+            $db->table('user_parts')->where('user_id', $usuarioId)->get()->getResultArray(),
+            'part_id'
+        ));
+        $partes = array_values(array_unique(array_map('intval', $partes)));
+
+        foreach (array_diff($actuales, $partes) as $parteId) {
+            $db->table('user_parts')->where(['user_id' => $usuarioId, 'part_id' => $parteId])->delete();
+        }
+        foreach (array_diff($partes, $actuales) as $parteId) {
+            $db->table('user_parts')->insert(['user_id' => $usuarioId, 'part_id' => $parteId]);
+        }
+
+        $db->transComplete();
+    }
+
+    private function sincronizarPonderado($db, string $tabla, string $columna, int $usuarioId, array $ids): void
+    {
+        $ids      = array_values(array_unique(array_map('intval', $ids)));
+        $actuales = array_map('intval', array_column(
+            $db->table($tabla)->select($columna)->where('user_id', $usuarioId)->get()->getResultArray(),
+            $columna
+        ));
+
+        foreach (array_diff($actuales, $ids) as $id) {
+            $db->table($tabla)->where(['user_id' => $usuarioId, $columna => $id])->delete();
+        }
+        foreach (array_diff($ids, $actuales) as $id) {
+            $db->table($tabla)->insert([
+                'user_id' => $usuarioId, $columna => $id, 'weight' => 1.0, 'source' => 'MANUAL',
+            ]);
+        }
+    }
+
+    // =====================================================================
+    //  D) USUARIOS Y GRUPOS AFINES
+    // =====================================================================
+
+    /**
+     * Vector de intereses de TODOS los usuarios.
+     * Dimensiones: personajes (c:ID), partes (p:ID, peso 1) y géneros (g:ID).
+     *
+     * @return array<int, array<string, array{peso: float, nombre: string, tipo: string}>>
+     */
+    public function todosLosPerfiles(): array
+    {
+        $db      = db_connect();
+        $perfiles = [];
+
+        $filas = $db->table('user_characters uc')->select('uc.user_id, uc.character_id, uc.weight, c.name')
+            ->join('characters c', 'c.id = uc.character_id')->get()->getResultArray();
+        foreach ($filas as $f) {
+            $perfiles[(int) $f['user_id']]['c:' . $f['character_id']] = ['peso' => (float) $f['weight'], 'nombre' => $f['name'], 'tipo' => 'personaje'];
+        }
+
+        $filas = $db->table('user_parts up')->select('up.user_id, up.part_id, p.number')
+            ->join('jojo_parts p', 'p.id = up.part_id')->get()->getResultArray();
+        foreach ($filas as $f) {
+            $perfiles[(int) $f['user_id']]['p:' . $f['part_id']] = ['peso' => 1.0, 'nombre' => 'Parte ' . $f['number'], 'tipo' => 'parte'];
+        }
+
+        $filas = $db->table('user_genres ug')->select('ug.user_id, ug.genre_id, ug.weight, g.name')
+            ->join('genres g', 'g.id = ug.genre_id')->get()->getResultArray();
+        foreach ($filas as $f) {
+            $perfiles[(int) $f['user_id']]['g:' . $f['genre_id']] = ['peso' => (float) $f['weight'], 'nombre' => $f['name'], 'tipo' => 'genero'];
+        }
+
+        return $perfiles;
+    }
+
+    /** Similitud del coseno entre dos vectores, como porcentaje: ( u·v ÷ (‖u‖ × ‖v‖) ) × 100 */
+    public function afinidad(array $u, array $v): float
+    {
+        $punto = 0.0;
+        foreach ($u as $clave => $dato) {
+            if (isset($v[$clave])) {
+                $punto += $dato['peso'] * $v[$clave]['peso'];
+            }
+        }
+
+        $normaU = sqrt(array_sum(array_map(static fn ($d) => $d['peso'] ** 2, $u)));
+        $normaV = sqrt(array_sum(array_map(static fn ($d) => $d['peso'] ** 2, $v)));
+
+        return ($normaU > 0 && $normaV > 0) ? $punto / ($normaU * $normaV) * 100 : 0.0;
+    }
+
+    /**
+     * Los 10 usuarios con mayor afinidad (mínimo 30 %), con los intereses compartidos.
+     * Un usuario nunca aparece como recomendación de sí mismo.
+     */
+    public function usuariosAfines(int $usuarioId, int $limite = 10, float $minimo = 30.0): array
+    {
+        $perfiles = $this->todosLosPerfiles();
+        $mio      = $perfiles[$usuarioId] ?? [];
+        if ($mio === []) {
+            return [];
+        }
+
+        $nombres = array_column(
+            db_connect()->table('usuarios')->select('id, usuario')->get()->getResultArray(),
+            'usuario',
+            'id'
+        );
+
+        $resultado = [];
+        foreach ($perfiles as $otroId => $vector) {
+            if ($otroId === $usuarioId || ! isset($nombres[$otroId])) {
+                continue;
+            }
+
+            $porcentaje = $this->afinidad($mio, $vector);
+            if ($porcentaje < $minimo) {
+                continue;
+            }
+
+            $compartidos = [];
+            foreach ($mio as $clave => $dato) {
+                if (isset($vector[$clave])) {
+                    $compartidos[] = $dato['nombre'];
+                }
+            }
+
+            $resultado[] = ['usuario' => $nombres[$otroId], 'afinidad' => round($porcentaje, 1), 'compartidos' => $compartidos];
+        }
+
+        usort($resultado, static fn ($a, $b) => $b['afinidad'] <=> $a['afinidad']);
+
+        return array_slice($resultado, 0, $limite);
+    }
+
+    /**
+     * Interés dominante de un vector: el de mayor peso.
+     * Desempate (determinista): parte > personaje > género, y luego por clave.
+     */
+    private function interesDominante(array $vector): ?string
+    {
+        if ($vector === []) {
+            return null;
+        }
+
+        $prioridad = ['parte' => 0, 'personaje' => 1, 'genero' => 2];
+        $claves    = array_keys($vector);
+
+        usort($claves, static function ($a, $b) use ($vector, $prioridad) {
+            return [-$vector[$a]['peso'], $prioridad[$vector[$a]['tipo']], $a]
+               <=> [-$vector[$b]['peso'], $prioridad[$vector[$b]['tipo']], $b];
+        });
+
+        return $claves[0];
+    }
+
+    private function etiquetaGrupo(string $clave, array $dato): string
+    {
+        switch ($dato['tipo']) {
+            case 'parte':
+                return 'Fans de la ' . $dato['nombre'];
+            case 'personaje':
+                return 'Fans de ' . $dato['nombre'];
+            default:
+                return 'Amantes de ' . mb_strtolower($dato['nombre']);
+        }
+    }
+
+    /**
+     * Grupos de interés (se calculan al vuelo, no se guardan): cada usuario pertenece al grupo de
+     * su interés dominante. Se sugieren los grupos de los 3 intereses más fuertes del usuario.
+     *
+     * @return array<int, array{nombre: string, miembros: int, es_mio: bool}>
+     */
+    public function gruposDeInteres(int $usuarioId): array
+    {
+        $perfiles = $this->todosLosPerfiles();
+        $mio      = $perfiles[$usuarioId] ?? [];
+        if ($mio === []) {
+            return [];
+        }
+
+        // Cuántos usuarios tiene cada grupo
+        $miembros = [];
+        foreach ($perfiles as $vector) {
+            $dominante = $this->interesDominante($vector);
+            if ($dominante !== null) {
+                $miembros[$dominante] = ($miembros[$dominante] ?? 0) + 1;
+            }
+        }
+
+        // Mis 3 intereses más fuertes (mismo criterio de orden que el dominante)
+        $prioridad = ['parte' => 0, 'personaje' => 1, 'genero' => 2];
+        $claves    = array_keys($mio);
+        usort($claves, static function ($a, $b) use ($mio, $prioridad) {
+            return [-$mio[$a]['peso'], $prioridad[$mio[$a]['tipo']], $a]
+               <=> [-$mio[$b]['peso'], $prioridad[$mio[$b]['tipo']], $b];
+        });
+
+        $miDominante = $claves[0];
+        $grupos      = [];
+        foreach (array_slice($claves, 0, 3) as $clave) {
+            if (($miembros[$clave] ?? 0) > 0) {
+                $grupos[] = [
+                    'nombre'   => $this->etiquetaGrupo($clave, $mio[$clave]),
+                    'miembros' => $miembros[$clave],
+                    'es_mio'   => $clave === $miDominante,
+                ];
+            }
+        }
+
+        return $grupos;
+    }
 }

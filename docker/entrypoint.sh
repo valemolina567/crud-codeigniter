@@ -33,5 +33,10 @@ if [ "${SEED}" = "1" ]; then
     php spark db:seed TestSeeder || true
 fi
 
+# Usuarios de demostración solo si se pide con SEED_DEMO=1
+if [ "${SEED_DEMO}" = "1" ]; then
+    php spark db:seed DemoSeeder || true
+fi
+
 chown -R www-data:www-data writable public/uploads
 exec apache2-foreground

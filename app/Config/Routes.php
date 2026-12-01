@@ -16,7 +16,11 @@ $routes->get('/logout', 'AuthController::logout', ['filter' => 'auth']);
 // Vista de bienvenida para usuarios con rol USER (requiere sesión)
 $routes->get('/bienvenida', 'BienvenidaController::index', ['filter' => 'auth']);
 
-// CORE (usuario final): test de compatibilidad, perfil de intereses y recomendación de anime
+// Registro público de usuarios (siempre crea el rol USER)
+$routes->get('registro', 'RegistroController::formulario');
+$routes->post('registro', 'RegistroController::registrar', ['filter' => 'csrf']);
+
+// CORE (usuario final): test, perfil de intereses, anime recomendado y usuarios afines
 $routes->group('', ['filter' => ['auth', 'csrf']], static function ($routes) {
     $routes->get('test', 'TestController::index');
     $routes->post('test/iniciar', 'TestController::iniciar');
@@ -25,7 +29,14 @@ $routes->group('', ['filter' => ['auth', 'csrf']], static function ($routes) {
     $routes->get('test/resultado/(:num)', 'TestController::resultado/$1');
 
     $routes->get('perfil', 'PerfilController::index');
-    $routes->get('anime', 'PerfilController::anime');
+    $routes->get('perfil/editar', 'PerfilController::editar');
+    $routes->post('perfil/editar', 'PerfilController::guardar');
+
+    $routes->get('anime', 'CatalogoAnimeController::recomendados');
+    $routes->get('anime/catalogo', 'CatalogoAnimeController::catalogo');
+    $routes->get('anime/(:num)', 'CatalogoAnimeController::ficha/$1');
+
+    $routes->get('afines', 'AfinesController::index');
 });
 
 /*

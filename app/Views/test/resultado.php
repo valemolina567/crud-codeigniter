@@ -47,6 +47,7 @@
 
     <p class="acciones" style="margin-top:22px; flex-wrap:wrap;">
         <a class="btn" href="<?= base_url('anime') ?>">Ver anime recomendados</a>
+        <a class="btn gris" href="<?= base_url('afines') ?>">Ver usuarios afines</a>
         <a class="btn gris" href="<?= base_url('perfil') ?>">Mi perfil de intereses</a>
         <a class="btn gris" href="<?= base_url('test') ?>">Repetir test</a>
     </p>

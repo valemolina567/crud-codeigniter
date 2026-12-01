@@ -81,6 +81,7 @@
             color: #991b1b;
             text-align: center;
         }
+        .enlace-registro { text-align: center; margin-top: 18px; font-size: 14px; }
     </style>
     <link rel="stylesheet" href="<?= base_url('css/jojo-theme.css') ?>">
 </head>
@@ -121,6 +122,8 @@
 
             <button type="submit">Iniciar sesión</button>
         </form>
+
+        <p class="enlace-registro">¿No tienes cuenta? <a href="<?= base_url('registro') ?>">Regístrate</a></p>
     </div>
 </body>
 </html>

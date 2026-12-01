@@ -32,18 +32,12 @@ class UsuarioController extends AdminBaseController
         return $reglas;
     }
 
-    /** DATO SENSIBLE: complejidad de la contraseña, validada en el servidor. */
+    /** DATO SENSIBLE: complejidad de la contraseña, validada en el servidor (helper compartido). */
     private function errorPassword(string $password): ?string
     {
-        if ($password === '') {
-            return null;
-        }
+        helper('seguridad');
 
-        if (! preg_match('/[a-z]/', $password) || ! preg_match('/[A-Z]/', $password) || ! preg_match('/\d/', $password)) {
-            return 'La contraseña debe tener al menos una mayúscula, una minúscula y un número.';
-        }
-
-        return null;
+        return error_complejidad_password($password);
     }
 
     private function totalAdmins(): int
