@@ -79,7 +79,7 @@ Funcionalidades para el usuario con sesión iniciada:
 
 Toda la lógica de cálculo está en `app/Libraries/AffinityService.php` y sigue las fórmulas del documento de especificación:
 
-- **A) Compatibilidad con personajes:** `( Σ peso de la opción elegida ÷ Σ peso máximo de cada pregunta ) × 100`. El primero del ranking es el resultado principal y los tres primeros se guardan en el perfil con peso = compatibilidad ÷ 100.
+- **A) Compatibilidad con personajes:** `( Σ peso de la opción elegida ÷ Σ peso máximo de cada pregunta ) × 100`. El resultado **se deriva recorriendo las tablas** (`usuarios → quiz_attempts → attempt_answers → quiz_options → option_character_weights → characters`); la pantalla de resultado muestra ese detalle pregunta por pregunta. El primero del ranking es el resultado principal y los tres primeros se guardan en el perfil con peso = compatibilidad ÷ 100.
 - **B) Géneros afines:** el mismo cálculo con los pesos por género; los de peso normalizado ≥ 0,5 pasan al perfil con origen `TEST`. Los que el usuario elige manualmente se guardan con peso 1,0 y origen `MANUAL`.
 - **C) Recomendación de anime:** `( Σ peso del usuario en los géneros del anime ÷ nº de géneros del anime ) × 100`. Solo se muestran los de coincidencia mayor a 0, ordenados por coincidencia y luego por calificación.
 - **D) Usuarios afines:** cada perfil es un vector (personajes, partes con peso 1 y géneros) y la afinidad es la **similitud del coseno** × 100. Se recomiendan hasta 10 usuarios con al menos 30 %, indicando los intereses compartidos. Nadie aparece como recomendación de sí mismo.

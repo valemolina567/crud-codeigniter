@@ -13,42 +13,53 @@ class AffinityService
     private const TOP_PERSONAJES    = 3;   // los tres primeros personajes se guardan en el perfil
 
     /**
-     * A y B: calcula la compatibilidad con cada personaje y el peso normalizado de cada género.
+     * A y B: calcula la compatibilidad con cada personaje y el peso normalizado de cada género
+     * RECORRIENDO LAS TABLAS a partir de un intento guardado:
      *
-     * @param array<int,int> $respuestas [question_id => option_id]
+     *   usuarios → quiz_attempts → attempt_answers → quiz_options → option_*_weights → characters / genres
+     *
      * @return array{personajes: array<int,float>, generos: array<int,float>}
      */
-    public function calcular(array $respuestas): array
+    public function calcularDesdeIntento(int $intentoId): array
     {
-        $db          = db_connect();
-        $preguntaIds = array_map('intval', array_keys($respuestas));
-        $opcionIds   = array_map('intval', array_values($respuestas));
+        $db = db_connect();
 
         return [
-            'personajes' => $this->porcentajes($db, 'option_character_weights', 'character_id', $preguntaIds, $opcionIds, 100.0),
-            'generos'    => $this->porcentajes($db, 'option_genre_weights', 'genre_id', $preguntaIds, $opcionIds, 1.0),
+            'personajes' => $this->porcentajes($db, 'option_character_weights', 'character_id', $intentoId, 100.0),
+            'generos'    => $this->porcentajes($db, 'option_genre_weights', 'genre_id', $intentoId, 1.0),
         ];
     }
 
     /**
      * Fórmula: ( Σ peso de las opciones elegidas ÷ Σ del peso máximo de cada pregunta ) × escala
      * escala = 100 para personajes (porcentaje) y 1 para géneros (valor entre 0 y 1).
+     * Las dos sumas salen de JOIN entre tablas, partiendo de las respuestas del intento.
      */
-    private function porcentajes($db, string $tabla, string $columna, array $preguntaIds, array $opcionIds, float $escala): array
+    private function porcentajes($db, string $tabla, string $columna, int $intentoId, float $escala): array
     {
-        // Σ de los pesos de las opciones elegidas
+        // Σ de los pesos de las opciones ELEGIDAS:
+        //   attempt_answers (lo que respondió) → option_*_weights (qué pesa cada opción) → personaje / género
         $obtenido = [];
-        $filas = $db->table($tabla)->select("{$columna} AS clave, SUM(weight) AS total")
-            ->whereIn('option_id', $opcionIds)->groupBy($columna)->get()->getResultArray();
+        $filas = $db->table('attempt_answers aa')
+            ->select("w.{$columna} AS clave, SUM(w.weight) AS total")
+            ->join("{$tabla} w", 'w.option_id = aa.option_id')
+            ->where('aa.attempt_id', $intentoId)
+            ->groupBy("w.{$columna}")
+            ->get()->getResultArray();
         foreach ($filas as $f) {
             $obtenido[(int) $f['clave']] = (float) $f['total'];
         }
 
-        // Σ del peso máximo posible en cada pregunta
+        // Σ del peso MÁXIMO posible en cada pregunta respondida:
+        //   attempt_answers (qué preguntas respondió) → quiz_options (TODAS las opciones de esa pregunta)
+        //   → option_*_weights → se toma el MAX por (pregunta, personaje) y luego se suma por personaje
         $maximo = [];
-        $filas = $db->table("{$tabla} w")->select("o.question_id, w.{$columna} AS clave, MAX(w.weight) AS m")
-            ->join('quiz_options o', 'o.id = w.option_id')
-            ->whereIn('o.question_id', $preguntaIds)->groupBy("o.question_id, w.{$columna}")
+        $filas = $db->table('attempt_answers aa')
+            ->select("aa.question_id, w.{$columna} AS clave, MAX(w.weight) AS m")
+            ->join('quiz_options o', 'o.question_id = aa.question_id')
+            ->join("{$tabla} w", 'w.option_id = o.id')
+            ->where('aa.attempt_id', $intentoId)
+            ->groupBy("aa.question_id, w.{$columna}")
             ->get()->getResultArray();
         foreach ($filas as $f) {
             $clave          = (int) $f['clave'];
@@ -67,6 +78,38 @@ class AffinityService
     }
 
     /**
+     * Detalle del cálculo para UN personaje de UN intento: por cada pregunta, la opción que eligió el
+     * usuario, el peso que esa opción da al personaje y el máximo posible de la pregunta.
+     * Sirve para mostrar el recorrido de tablas y comprobar la fórmula a mano.
+     *
+     * @return array<int, array{pregunta: string, opcion: string, peso: int, maximo: int}>
+     */
+    public function detalleCalculo(int $intentoId, int $personajeId): array
+    {
+        $personajeId = (int) $personajeId;
+
+        $filas = db_connect()->table('attempt_answers aa')
+            ->select('q.text AS pregunta, o.text AS opcion, COALESCE(w.weight, 0) AS peso, '
+                . '(SELECT COALESCE(MAX(w2.weight), 0) FROM quiz_options o2 '
+                . 'JOIN option_character_weights w2 ON w2.option_id = o2.id '
+                . "WHERE o2.question_id = aa.question_id AND w2.character_id = {$personajeId}) AS maximo", false)
+            ->join('quiz_questions q', 'q.id = aa.question_id')
+            ->join('quiz_options o', 'o.id = aa.option_id')
+            ->join('option_character_weights w', "w.option_id = o.id AND w.character_id = {$personajeId}", 'left')
+            ->where('aa.attempt_id', $intentoId)
+            ->orderBy('q.position')->orderBy('q.id')
+            ->get()->getResultArray();
+
+        foreach ($filas as &$f) {
+            $f['peso']   = (int) $f['peso'];
+            $f['maximo'] = (int) $f['maximo'];
+        }
+        unset($f);
+
+        return $filas;
+    }
+
+    /**
      * Guarda el intento completo y actualiza el perfil de intereses.
      * Las selecciones MANUALES del usuario nunca se borran (solo se reemplazan las de origen TEST).
      *
@@ -74,20 +117,14 @@ class AffinityService
      */
     public function guardarIntento(int $usuarioId, array $respuestas): int
     {
-        $calculo    = $this->calcular($respuestas);
-        $personajes = $calculo['personajes'];
-        $generos    = $calculo['generos'];
-        $db         = db_connect();
-
+        $db = db_connect();
         $db->transStart();
 
-        $topId  = $personajes ? array_key_first($personajes) : null;
-        $topPct = $topId !== null ? round($personajes[$topId], 2) : 0;
-
+        // 1) Se guarda el intento y SUS RESPUESTAS (usuarios → quiz_attempts → attempt_answers)
         $db->table('quiz_attempts')->insert([
             'user_id'           => $usuarioId,
-            'top_character_id'  => $topId,
-            'top_compatibility' => $topPct,
+            'top_character_id'  => null,
+            'top_compatibility' => 0,
             'taken_at'          => date('Y-m-d H:i:s'),
         ]);
         $intentoId = (int) $db->insertID();
@@ -97,6 +134,18 @@ class AffinityService
                 'attempt_id' => $intentoId, 'question_id' => (int) $preguntaId, 'option_id' => (int) $opcionId,
             ]);
         }
+
+        // 2) El resultado se DERIVA recorriendo las tablas a partir de ese intento
+        $calculo    = $this->calcularDesdeIntento($intentoId);
+        $personajes = $calculo['personajes'];
+        $generos    = $calculo['generos'];
+
+        // 3) Se guarda el resultado: personaje principal y ranking completo
+        $topId = $personajes ? array_key_first($personajes) : null;
+        $db->table('quiz_attempts')->where('id', $intentoId)->update([
+            'top_character_id'  => $topId,
+            'top_compatibility' => $topId !== null ? round($personajes[$topId], 2) : 0,
+        ]);
 
         foreach ($personajes as $personajeId => $pct) {
             $db->table('attempt_results')->insert([

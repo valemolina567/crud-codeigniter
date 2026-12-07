@@ -33,7 +33,8 @@
                     <h3 style="margin:18px 0 8px; font-size:13px; letter-spacing:.5px; color:var(--morado-700)">RANKING DE COMPATIBILIDAD</h3>
                     <?php foreach ($ranking as $r): ?>
                         <div class="ranking-fila">
-                            <span><?= esc($r['name']) ?></span>
+                            <a href="<?= base_url('test/resultado/' . $intento['id'] . '?personaje=' . (int) $r['id']) ?>#detalle"
+                               title="Ver cómo se calculó"><?= esc($r['name']) ?></a>
                             <div class="progreso" style="height:8px"><div style="width: <?= (float) $r['compatibility'] ?>%"></div></div>
                             <strong><?= esc(number_format((float) $r['compatibility'], 0)) ?>%</strong>
                         </div>
@@ -52,5 +53,45 @@
         <a class="btn gris" href="<?= base_url('test') ?>">Repetir test</a>
     </p>
 </div>
+
+<?php if ($seleccionado && ! empty($detalle)): ?>
+<?php
+    $sumaPeso   = array_sum(array_column($detalle, 'peso'));
+    $sumaMaximo = array_sum(array_column($detalle, 'maximo'));
+?>
+<div class="tarjeta" id="detalle">
+    <h2>¿Cómo se calculó tu compatibilidad con <?= esc($seleccionado['name']) ?>?</h2>
+    <p class="ayuda">
+        El sistema recorre las tablas desde tu intento:
+        <strong>usuarios → quiz_attempts → attempt_answers → quiz_options → option_character_weights → characters</strong>.
+        Para cada pregunta toma la opción que elegiste y el peso que esa opción da a este personaje.
+        Toca otro personaje del ranking para ver su cálculo.
+    </p>
+
+    <table>
+        <thead><tr><th>Pregunta</th><th>Tu respuesta</th><th style="text-align:center">Peso</th><th style="text-align:center">Máximo posible</th></tr></thead>
+        <tbody>
+        <?php foreach ($detalle as $d): ?>
+            <tr>
+                <td><?= esc($d['pregunta']) ?></td>
+                <td><?= esc($d['opcion']) ?></td>
+                <td style="text-align:center"><span class="chip <?= $d['peso'] > 0 ? 'verde' : 'gris' ?>"><?= (int) $d['peso'] ?></span></td>
+                <td style="text-align:center"><?= (int) $d['maximo'] ?></td>
+            </tr>
+        <?php endforeach; ?>
+        <tr>
+            <th colspan="2">Totales</th>
+            <th style="text-align:center"><?= (int) $sumaPeso ?></th>
+            <th style="text-align:center"><?= (int) $sumaMaximo ?></th>
+        </tr>
+        </tbody>
+    </table>
+
+    <p style="margin-top:14px">
+        <strong>Compatibilidad = <?= (int) $sumaPeso ?> ÷ <?= (int) $sumaMaximo ?> × 100 =
+        <?= $sumaMaximo > 0 ? esc(number_format($sumaPeso / $sumaMaximo * 100, 1)) : '0' ?>%</strong>
+    </p>
+</div>
+<?php endif; ?>
 
 <?= $this->endSection() ?>

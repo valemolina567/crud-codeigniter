@@ -165,11 +165,28 @@ class TestController extends BaseController
             ->orderBy('r.compatibility', 'DESC')
             ->get()->getResultArray();
 
+        // Personaje cuyo cálculo se detalla: por defecto el principal; se puede elegir otro del ranking (?personaje=ID)
+        $seleccionado = $ranking[0] ?? null;
+        $pedido       = (int) $this->request->getGet('personaje');
+        foreach ($ranking as $fila) {
+            if ((int) $fila['id'] === $pedido) {
+                $seleccionado = $fila;
+                break;
+            }
+        }
+
+        // Recorrido de tablas: respuestas del intento → opciones → pesos hacia ese personaje
+        $detalle = $seleccionado
+            ? (new AffinityService())->detalleCalculo($id, (int) $seleccionado['id'])
+            : [];
+
         return view('test/resultado', [
-            'titulo'  => 'Tu resultado',
-            'intento' => $intento,
-            'top'     => $ranking[0] ?? null,
-            'ranking' => array_slice($ranking, 1, 5),
+            'titulo'       => 'Tu resultado',
+            'intento'      => $intento,
+            'top'          => $ranking[0] ?? null,
+            'ranking'      => array_slice($ranking, 1, 5),
+            'seleccionado' => $seleccionado,
+            'detalle'      => $detalle,
         ]);
     }
 }
