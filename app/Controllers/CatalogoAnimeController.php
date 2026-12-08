@@ -74,6 +74,7 @@ class CatalogoAnimeController extends BaseController
             'anime'        => $anime,
             'generos'      => $this->generosPorAnime()[$id] ?? [],
             'coincidencia' => $coincidencia,
+            'detalle'      => (new AffinityService())->detalleAnime($this->usuarioId(), $id),
         ]);
     }
 }

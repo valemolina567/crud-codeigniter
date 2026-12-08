@@ -18,11 +18,18 @@ class AfinesController extends BaseController
             || $db->table('user_parts')->where('user_id', $id)->countAllResults() > 0;
 
         $servicio = new AffinityService();
+        $usuarios = $servicio->usuariosAfines($id);
+
+        // Detalle del cálculo (producto punto y normas) de cada usuario recomendado
+        foreach ($usuarios as &$u) {
+            $u['detalle'] = $servicio->detalleAfinidad($id, $u['id']);
+        }
+        unset($u);
 
         return view('afines/index', [
             'titulo'      => 'Usuarios y grupos afines',
             'tienePerfil' => $tienePerfil,
-            'usuarios'    => $servicio->usuariosAfines($id),
+            'usuarios'    => $usuarios,
             'grupos'      => $servicio->gruposDeInteres($id),
         ]);
     }

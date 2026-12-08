@@ -22,6 +22,32 @@
                 </div>
                 <div class="coincidencia"><strong><?= esc(number_format($u['afinidad'], 0)) ?>%</strong><span>afinidad</span></div>
             </div>
+            <details class="calculo">
+                <summary>Ver cómo se calculó la afinidad con <?= esc($u['usuario']) ?></summary>
+                <p class="ayuda">Se recorren las tablas <strong>user_characters, user_parts y user_genres</strong> de los dos usuarios,
+                    se unen por el interés que ambos tienen y se aplica la similitud del coseno.</p>
+                <table>
+                    <thead><tr><th>Interés compartido</th><th style="text-align:center">Mi peso</th><th style="text-align:center">Su peso</th><th style="text-align:center">Producto</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($u['detalle']['filas'] as $d): ?>
+                        <tr>
+                            <td><?= esc($d['interes']) ?></td>
+                            <td style="text-align:center"><?= esc(number_format($d['mio'], 2)) ?></td>
+                            <td style="text-align:center"><?= esc(number_format($d['suyo'], 2)) ?></td>
+                            <td style="text-align:center"><?= esc(number_format($d['producto'], 2)) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <tr><th colspan="3">Producto punto (u · v)</th><th style="text-align:center"><?= esc(number_format($u['detalle']['punto'], 2)) ?></th></tr>
+                    </tbody>
+                </table>
+                <p style="margin-top:10px">
+                    ‖u‖ = <?= esc(number_format($u['detalle']['normaYo'], 3)) ?> ·
+                    ‖v‖ = <?= esc(number_format($u['detalle']['normaOtro'], 3)) ?><br>
+                    <strong>Afinidad = <?= esc(number_format($u['detalle']['punto'], 2)) ?> ÷
+                    (<?= esc(number_format($u['detalle']['normaYo'], 3)) ?> × <?= esc(number_format($u['detalle']['normaOtro'], 3)) ?>) × 100 =
+                    <?= esc(number_format($u['detalle']['afinidad'], 1)) ?>%</strong>
+                </p>
+            </details>
         <?php endforeach; ?>
 
         <h2 style="margin-top:22px">Grupos de interés sugeridos</h2>

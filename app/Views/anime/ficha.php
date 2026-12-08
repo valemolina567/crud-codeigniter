@@ -32,4 +32,28 @@
     </div>
 </div>
 
+<?php if (! empty($detalle)): ?>
+<?php
+    $sumaPesos = array_sum(array_column($detalle, 'peso'));
+    $nGeneros  = count($detalle);
+?>
+<div class="tarjeta">
+    <h2>¿Cómo se calculó la coincidencia con tu perfil?</h2>
+    <p class="ayuda">Se recorren las tablas <strong>usuarios → user_genres → genres → anime_genres → animes</strong>:
+        para cada género del anime se toma el peso que tú tienes en él (0 si no lo tienes).</p>
+    <table style="max-width:460px">
+        <thead><tr><th>Género del anime</th><th style="text-align:center">Tu peso</th></tr></thead>
+        <tbody>
+        <?php foreach ($detalle as $d): ?>
+            <tr><td><?= esc($d['genero']) ?></td>
+                <td style="text-align:center"><span class="chip <?= $d['peso'] > 0 ? 'verde' : 'gris' ?>"><?= esc(number_format($d['peso'], 2)) ?></span></td></tr>
+        <?php endforeach; ?>
+        <tr><th>Suma</th><th style="text-align:center"><?= esc(number_format($sumaPesos, 2)) ?></th></tr>
+        </tbody>
+    </table>
+    <p style="margin-top:12px"><strong>Coincidencia = <?= esc(number_format($sumaPesos, 2)) ?> ÷ <?= (int) $nGeneros ?> × 100 =
+        <?= esc(number_format($sumaPesos / $nGeneros * 100, 1)) ?>%</strong></p>
+</div>
+<?php endif; ?>
+
 <?= $this->endSection() ?>

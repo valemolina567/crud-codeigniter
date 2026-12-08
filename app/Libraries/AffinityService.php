@@ -187,59 +187,85 @@ class AffinityService
     }
 
     /**
-     * C) Recomendación de anime:
+     * C) Recomendación de anime, derivada RECORRIENDO LAS TABLAS:
+     *
+     *   usuarios → user_genres → genres → anime_genres → animes
+     *
      *    coincidencia(a) = ( Σ w(g) para g ∈ géneros(a) ÷ |géneros(a)| ) × 100
+     *
+     * w(g) es el peso del usuario en el género (0 si no lo tiene: LEFT JOIN + COALESCE).
      * Solo se muestran los anime con coincidencia > 0, ordenados por coincidencia y luego por rating.
      */
     public function recomendarAnime(int $usuarioId): array
     {
         $db = db_connect();
 
-        $perfil = [];
-        foreach ($db->table('user_genres')->where('user_id', $usuarioId)->get()->getResultArray() as $f) {
-            $perfil[(int) $f['genre_id']] = (float) $f['weight'];
-        }
-        if ($perfil === []) {
+        $animes = $db->query(
+            'SELECT a.id, a.title, a.synopsis, a.episodes, a.release_year, a.rating, a.cover_url,
+                    SUM(COALESCE(ug.weight, 0)) / COUNT(ag.genre_id) * 100 AS coincidencia
+             FROM animes a
+             JOIN anime_genres ag ON ag.anime_id = a.id
+             LEFT JOIN user_genres ug ON ug.genre_id = ag.genre_id AND ug.user_id = ?
+             GROUP BY a.id, a.title, a.synopsis, a.episodes, a.release_year, a.rating, a.cover_url
+             HAVING coincidencia > 0
+             ORDER BY coincidencia DESC, a.rating DESC',
+            [$usuarioId]
+        )->getResultArray();
+
+        if ($animes === []) {
             return [];
         }
 
-        $generosDeAnime = [];
-        $filas = $db->table('anime_genres ag')->select('ag.anime_id, ag.genre_id, g.name')
-            ->join('genres g', 'g.id = ag.genre_id')->get()->getResultArray();
+        // Géneros de cada anime y cuáles de ellos están en el perfil del usuario
+        $filas = $db->table('anime_genres ag')
+            ->select('ag.anime_id, g.name, ug.weight')
+            ->join('genres g', 'g.id = ag.genre_id')
+            ->join('user_genres ug', 'ug.genre_id = g.id AND ug.user_id = ' . (int) $usuarioId, 'left')
+            ->whereIn('ag.anime_id', array_map('intval', array_column($animes, 'id')))
+            ->orderBy('g.name')
+            ->get()->getResultArray();
+
+        $generos   = [];
+        $coinciden = [];
         foreach ($filas as $f) {
-            $generosDeAnime[(int) $f['anime_id']][(int) $f['genre_id']] = $f['name'];
-        }
-
-        $recomendaciones = [];
-        foreach ($db->table('animes')->get()->getResultArray() as $anime) {
-            $generos = $generosDeAnime[(int) $anime['id']] ?? [];
-            if ($generos === []) {
-                continue;
-            }
-
-            $suma = 0.0;
-            $coinciden = [];
-            foreach ($generos as $generoId => $nombre) {
-                if (isset($perfil[$generoId])) {
-                    $suma += $perfil[$generoId];
-                    $coinciden[] = $nombre;
-                }
-            }
-
-            $coincidencia = $suma / count($generos) * 100;
-            if ($coincidencia > 0) {
-                $anime['coincidencia'] = round($coincidencia, 1);
-                $anime['generos']      = array_values($generos);
-                $anime['coinciden']    = $coinciden;
-                $recomendaciones[]     = $anime;
+            $generos[$f['anime_id']][] = $f['name'];
+            if ($f['weight'] !== null) {
+                $coinciden[$f['anime_id']][] = $f['name'];
             }
         }
 
-        usort($recomendaciones, static function ($a, $b) {
-            return [$b['coincidencia'], (float) $b['rating']] <=> [$a['coincidencia'], (float) $a['rating']];
-        });
+        foreach ($animes as &$anime) {
+            $anime['coincidencia'] = round((float) $anime['coincidencia'], 1);
+            $anime['generos']      = $generos[$anime['id']] ?? [];
+            $anime['coinciden']    = $coinciden[$anime['id']] ?? [];
+        }
+        unset($anime);
 
-        return $recomendaciones;
+        return $animes;
+    }
+
+    /**
+     * Detalle del cálculo de UN anime para un usuario: cada género del anime con el peso que el usuario
+     * tiene en él (0 si no lo tiene). Recorre usuarios → user_genres → genres → anime_genres.
+     *
+     * @return array<int, array{genero: string, peso: float}>
+     */
+    public function detalleAnime(int $usuarioId, int $animeId): array
+    {
+        $filas = db_connect()->table('anime_genres ag')
+            ->select('g.name AS genero, COALESCE(ug.weight, 0) AS peso', false)
+            ->join('genres g', 'g.id = ag.genre_id')
+            ->join('user_genres ug', 'ug.genre_id = g.id AND ug.user_id = ' . (int) $usuarioId, 'left')
+            ->where('ag.anime_id', $animeId)
+            ->orderBy('g.name')
+            ->get()->getResultArray();
+
+        foreach ($filas as &$f) {
+            $f['peso'] = (float) $f['peso'];
+        }
+        unset($f);
+
+        return $filas;
     }
 
     // =====================================================================
@@ -331,64 +357,148 @@ class AffinityService
         return $perfiles;
     }
 
-    /** Similitud del coseno entre dos vectores, como porcentaje: ( u·v ÷ (‖u‖ × ‖v‖) ) × 100 */
-    public function afinidad(array $u, array $v): float
+    /**
+     * Perfil de intereses de TODOS los usuarios como una sola relación (usuario, clave, peso).
+     * Une las tres tablas del perfil: user_characters (c:ID), user_parts (p:ID, peso 1) y user_genres (g:ID).
+     */
+    private const PERFIL_SQL = "SELECT user_id, CONCAT('c:', character_id) AS clave, weight AS peso FROM user_characters "
+        . "UNION ALL SELECT user_id, CONCAT('p:', part_id), 1 FROM user_parts "
+        . "UNION ALL SELECT user_id, CONCAT('g:', genre_id), weight FROM user_genres";
+
+    /**
+     * Nombre legible de cada interés: ['c:5' => 'Jotaro Kujo', 'p:3' => 'Parte 3', 'g:2' => 'Aventura'].
+     */
+    private function nombresDeIntereses(): array
     {
-        $punto = 0.0;
-        foreach ($u as $clave => $dato) {
-            if (isset($v[$clave])) {
-                $punto += $dato['peso'] * $v[$clave]['peso'];
-            }
+        $db      = db_connect();
+        $nombres = [];
+
+        foreach ($db->table('characters')->select('id, name')->get()->getResultArray() as $f) {
+            $nombres['c:' . $f['id']] = $f['name'];
+        }
+        foreach ($db->table('jojo_parts')->select('id, number')->get()->getResultArray() as $f) {
+            $nombres['p:' . $f['id']] = 'Parte ' . $f['number'];
+        }
+        foreach ($db->table('genres')->select('id, name')->get()->getResultArray() as $f) {
+            $nombres['g:' . $f['id']] = $f['name'];
         }
 
-        $normaU = sqrt(array_sum(array_map(static fn ($d) => $d['peso'] ** 2, $u)));
-        $normaV = sqrt(array_sum(array_map(static fn ($d) => $d['peso'] ** 2, $v)));
-
-        return ($normaU > 0 && $normaV > 0) ? $punto / ($normaU * $normaV) * 100 : 0.0;
+        return $nombres;
     }
 
     /**
      * Los 10 usuarios con mayor afinidad (mínimo 30 %), con los intereses compartidos.
      * Un usuario nunca aparece como recomendación de sí mismo.
+     *
+     * La similitud del coseno se calcula EN LA BASE DE DATOS recorriendo las tablas del perfil:
+     *   u · v   = SUM(peso_mío × peso_suyo) sobre los intereses que ambos tienen (auto-JOIN por la clave)
+     *   ‖u‖     = SQRT(SUM(peso²)) de cada usuario
+     *   afinidad = u · v ÷ (‖u‖ × ‖v‖) × 100
      */
     public function usuariosAfines(int $usuarioId, int $limite = 10, float $minimo = 30.0): array
     {
-        $perfiles = $this->todosLosPerfiles();
-        $mio      = $perfiles[$usuarioId] ?? [];
-        if ($mio === []) {
+        $db = db_connect();
+        $p  = self::PERFIL_SQL;
+
+        $sql = "SELECT t.otro AS id, u.usuario, t.afinidad
+                FROM (
+                    SELECT dot.otro, dot.punto / (yo.norma * el.norma) * 100 AS afinidad
+                    FROM (
+                        SELECT b.user_id AS otro, SUM(a.peso * b.peso) AS punto
+                        FROM ({$p}) a
+                        JOIN ({$p}) b ON b.clave = a.clave AND b.user_id <> a.user_id
+                        WHERE a.user_id = ?
+                        GROUP BY b.user_id
+                    ) dot
+                    JOIN (SELECT user_id, SQRT(SUM(peso * peso)) AS norma FROM ({$p}) n GROUP BY user_id) el
+                         ON el.user_id = dot.otro
+                    CROSS JOIN (SELECT SQRT(SUM(peso * peso)) AS norma FROM ({$p}) m WHERE m.user_id = ?) yo
+                ) t
+                JOIN usuarios u ON u.id = t.otro
+                WHERE t.afinidad >= ?
+                ORDER BY t.afinidad DESC, u.usuario
+                LIMIT " . (int) $limite;
+
+        $filas = $db->query($sql, [$usuarioId, $usuarioId, $minimo])->getResultArray();
+        if ($filas === []) {
             return [];
         }
 
-        $nombres = array_column(
-            db_connect()->table('usuarios')->select('id, usuario')->get()->getResultArray(),
-            'usuario',
-            'id'
-        );
+        // Intereses compartidos con cada uno de los usuarios resultantes
+        $ids   = implode(',', array_map(static fn ($f) => (int) $f['id'], $filas));
+        $comun = $db->query(
+            "SELECT b.user_id AS otro, a.clave
+             FROM ({$p}) a JOIN ({$p}) b ON b.clave = a.clave
+             WHERE a.user_id = ? AND b.user_id IN ({$ids})",
+            [$usuarioId]
+        )->getResultArray();
 
-        $resultado = [];
-        foreach ($perfiles as $otroId => $vector) {
-            if ($otroId === $usuarioId || ! isset($nombres[$otroId])) {
-                continue;
-            }
-
-            $porcentaje = $this->afinidad($mio, $vector);
-            if ($porcentaje < $minimo) {
-                continue;
-            }
-
-            $compartidos = [];
-            foreach ($mio as $clave => $dato) {
-                if (isset($vector[$clave])) {
-                    $compartidos[] = $dato['nombre'];
-                }
-            }
-
-            $resultado[] = ['usuario' => $nombres[$otroId], 'afinidad' => round($porcentaje, 1), 'compartidos' => $compartidos];
+        $nombres     = $this->nombresDeIntereses();
+        $compartidos = [];
+        foreach ($comun as $c) {
+            $compartidos[(int) $c['otro']][] = $nombres[$c['clave']] ?? $c['clave'];
         }
 
-        usort($resultado, static fn ($a, $b) => $b['afinidad'] <=> $a['afinidad']);
+        $resultado = [];
+        foreach ($filas as $f) {
+            $resultado[] = [
+                'id'          => (int) $f['id'],
+                'usuario'     => $f['usuario'],
+                'afinidad'    => round((float) $f['afinidad'], 1),
+                'compartidos' => $compartidos[(int) $f['id']] ?? [],
+            ];
+        }
 
-        return array_slice($resultado, 0, $limite);
+        return $resultado;
+    }
+
+    /**
+     * Detalle del cálculo de la afinidad entre dos usuarios: intereses compartidos con el peso de cada uno,
+     * producto punto, normas y porcentaje. Sirve para comprobar el coseno a mano.
+     */
+    public function detalleAfinidad(int $yo, int $otro): array
+    {
+        $db = db_connect();
+        $p  = self::PERFIL_SQL;
+
+        $filas = $db->query(
+            "SELECT a.clave, a.peso AS mio, b.peso AS suyo
+             FROM ({$p}) a JOIN ({$p}) b ON b.clave = a.clave
+             WHERE a.user_id = ? AND b.user_id = ?",
+            [$yo, $otro]
+        )->getResultArray();
+
+        $norma = static function (int $id) use ($db, $p): float {
+            $fila = $db->query("SELECT SQRT(SUM(peso * peso)) AS norma FROM ({$p}) x WHERE x.user_id = ?", [$id])->getRowArray();
+
+            return (float) ($fila['norma'] ?? 0);
+        };
+
+        $nombres  = $this->nombresDeIntereses();
+        $detalle  = [];
+        $punto    = 0.0;
+        foreach ($filas as $f) {
+            $producto = (float) $f['mio'] * (float) $f['suyo'];
+            $punto   += $producto;
+            $detalle[] = [
+                'interes'  => $nombres[$f['clave']] ?? $f['clave'],
+                'mio'      => (float) $f['mio'],
+                'suyo'     => (float) $f['suyo'],
+                'producto' => $producto,
+            ];
+        }
+        usort($detalle, static fn ($a, $b) => strcmp($a['interes'], $b['interes']));
+
+        $normaYo   = $norma($yo);
+        $normaOtro = $norma($otro);
+
+        return [
+            'filas'      => $detalle,
+            'punto'      => $punto,
+            'normaYo'    => $normaYo,
+            'normaOtro'  => $normaOtro,
+            'afinidad'   => ($normaYo * $normaOtro) > 0 ? $punto / ($normaYo * $normaOtro) * 100 : 0.0,
+        ];
     }
 
     /**
